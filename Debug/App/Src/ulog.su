@@ -1,0 +1,6 @@
+../App/Src/ulog.c:61:6:ulog_init	8	static
+../App/Src/ulog.c:67:12:ulog_subscribe	24	static
+../App/Src/ulog.c:93:12:ulog_unsubscribe	24	static
+../App/Src/ulog.c:105:13:ulog_level_name	16	static
+../App/Src/ulog.c:118:6:ulog_message	156	static
+../App/Src/ulog.c:154:21:ulog_lowest_log_level	16	static

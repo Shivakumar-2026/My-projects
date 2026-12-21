@@ -1,0 +1,144 @@
+┌─────────────────────────────────────────────────────────────────────┐
+│                          PROJECT FLOW CHART                         │
+├─────────────────────────────────────────────────────────────────────┤
+│                                                                       │
+│  1. USER INTERACTION                                                    │
+│     │                                                                   │
+│  ┌────────────┐            ┌────────────┐            ┌────────────┐      │
+│  │  Keypad    │  Press →   │  KeypadTask│  → User cmd  │  MainCtrl  │      │
+│  └────┬───────┘            └────┬───────┘            └────┬───────┘      │
+│        │                          │                         │           │
+│  │    │                          │                         │           │
+│  ▼    ▼                          ▼                         ▼           ▼
+│  │                 │              │                       │           │
+│  └────────────────────┐        │                       │           │
+│                       │        │                       │           │
+│  │   User sets:       │        │                       │           │
+│  │   • Feed schedule  │        │                       │           │
+│  │   • KG/pellet size │        │                       │           │
+│  │   • Start/Stop times│       │                       │           │
+│  └────────────────────┘        │                       │           │
+│                               │                       │           │
+│  └────────────────────────────┘──────────────────────┘           │
+│                                                                       │
+│  2. CONFIGURATION SAVED → EEPROM                                      │
+│                                                                       │
+│  3. FEED SCHEDULER (runs in background)                               │
+│     │                                                                   │
+│     ▼                                                                   │
+│  ┌─────────────────────┐    TELEMETRY_PHASE_OFF    ┌───────────────┐ │
+│  │   Feed Scheduler    │ ──────────────────────▶│ TelemetryTask │ │
+│  │   (ON/OFF phases)   │                       │   (FreeRTOS)  │ │
+│  └─────────────────────┘                       └───────────────┘ │
+│                                                                       │
+│  4. TELEMETRY TRANSMISSION → CLOUD                                     │
+│     │                                                                   │
+│     ▼                                                                   │
+│  ┌─────────────────────┐    BuildPacket()    │  UART6        │ │
+│  │ TelemetryTask       │ ──────────────────►│ (huart6)      │ │
+│  │   • Builds 49-byte  │                       │               │ │
+│  │     binary packet   │                       │               │ │
+│  │   • seq_num in byte │                       │               │ │
+│  │     44              │                       │               │ │
+│  │   • Sends via       │                       │               │ │
+│  │     HAL_UART_Transmit│                      │               │ │
+│  └─────────────────────┘                       └──────┬────────┘ │
+│                                                                       │
+│        │                                        │                  │
+│        │  Binary frame:                        │                  │
+│        │  04 2D <45 bytes> 0D 0A               │                  │
+│        ▼                                        ▼                  │
+│  ┌─────────────────────┐    ESP32 receives    │  AWS IoT       │ │
+│  │   ESP32 UART        │ ──────────────────►│   MQTT Broker  │ │
+│  │   (Task handles)    │   49 bytes       │   Publish      │ │
+│  └─────────────────────┘                  └──────┬─────────┘ │
+│                                                                       │
+│        │                                        │                  │
+│        │  ESP32 → AWS: Telemetry data          │                  │
+│        ▼                                        ▼                  │
+│  ┌─────────────────────┐                   │  AWS Cloud       │ │
+│  │   AWS IoT           │ ◄──────────────────│   Receives     │ │
+│  │   MQTT Topic:       │   Commands       │   Telemetry    │ │
+│  └─────────────────────┘                   └──────┬─────────┘ │
+│                                                                       │
+│  5. COMMAND FLOW: AWS → ESP32 → STM32                                 │
+│     │                                                                   │
+│     ▼                                                                   │
+│  ┌─────────────────────┐    MQTT Subscribe    │  ESP32        │ │
+│  │   AWS IoT           │ ──────────────────►│   receives     │ │
+│  │   Command topic     │   Feeder cmd (0x01│ │
+│  │   (START/PAUSE/CONF)│    START, 0x02 PAUSE│ │
+│  └─────────────────────┘    , 0x03 CONFIG)    │ └──────┬────────┘ │
+│                                                                       │
+│        │                                        │                  │
+│        ▼                                        ▼                  │
+│  ┌─────────────────────┐    UART TX         │  ESP32 → UART6 │ │
+│  │   ESP32             │ ──────────────────►│  (29-byte       │ │
+│  │   Processes cmd     │   binary packet) │   MQTT format) │ │
+│  └─────────────────────┘                  └──────┬─────────┘ │
+│                                                                       │
+│        │                                        │                  │
+│        │  UART frame: 06 1D <29 bytes> 0D 0A  │                  │
+│        ▼                                        ▼                  │
+│  ┌─────────────────────┐    UART RX         │  UartRxTask    │ │
+│  │   STM32 (USART6)    │ ◄──────────────────│   (FreeRTOS)   │ │
+│  │   Processes command │                       │   in main.c    │ │
+│  └─────────────────────┘                       └──────┬─────────┘ │
+│                                                                       │
+│  6. COMMAND HANDLING → MOTORS / CONFIG                                 │
+│     │                                                                   │
+│     ▼                                                                   │
+│  ┌─────────────────────┐    UART_ProcessCommand│  Main Code    │ │
+│  │   Main Controller   │ ──────────────────►│   (UartCom_task)│ │
+│  │   Routes by cmd:   │                       │   )            │ │
+│  │   • 0x01 = START   │                       │                │ │
+│  │   • 0x02 = PAUSE   │                       │                │ │
+│  │   • 0x03 = CONFIG  │                       │                │ │
+│  │   • 0x04 = STOP/ESTOP│                      │                │ │
+│  └─────────────────────┘                       └──────┬─────────┘ │
+│                                                                       │
+│        │                                        │                  │
+│        ▼                                        ▼                  │
+│  ┌─────────────────────┐    Motor controls    │  Motor Task    │ │
+│  │   Apply actions:    │                       │   (FreeRTOS)   │ │
+│  │   • Start feed      │                       │                │ │
+│  │   • Stop feed       │                       │                │ │
+│  │   • Emergency stop  │                       │                │ │
+│  │   • Save config     │                       │                │ │
+│  └─────────────────────┘                       └──────┬─────────┘ │
+│                                                                       │
+│  7. STATUS FEEDBACK                                                    │
+│     │                                                                   │
+│     ▼                                                                   │
+│  ┌─────────────────────┐    ESP32 status frame  │  ESP32        │ │
+│  │   TelemetryTask     │  07 03 <wifi> <cloud>│   sends 1Hz    │ │
+│  │   Notes ESP status   │    rssi 0D 0A       │    frame       │ │
+│  └─────────────────────┘                       └──────┬─────────┘ │
+│                                                                       │
+│        │                                        │                  │
+│        ▼                                        ▼                  │
+│  ┌─────────────────────┐    UART RX         │  UartRxTask    │ │
+│  │   Main Controller   │ ◄──────────────────│   handles      │ │
+│  │   Updates badge     │                       │    status      │ │
+│  └─────────────────────┘                       └──────┬─────────┘ │
+│                                                                       │
+│  8. DEBUG VIA USB                                                     │
+│     │                                                                   │
+│     ▼                                                                   │
+│  ┌─────────────────────┐    USB CDC Port      │  Main Code    │ │
+│  │   Main Controller   │ ──────────────────►│   Debug logs   │ │
+│  │   (printf via UART) │   PC Terminal      │   (ULOG_INFO)  │ │
+│  └─────────────────────┘                       └───────────────┘ │
+│                                                                       │
+├─────────────────────────────────────────────────────────────────────┤
+│                                                                       │
+│  KEY POINTS:                                                          │
+│  • Packets are RAW BINARY uint8_t arrays, NOT hex strings            │
+│  • Telemetry: 49-byte frame (04 2D <data> 0D 0A)                    │
+│  • MQTT commands: 29-byte frame (06 1D <data> 0D 0A)                │
+│  • UART → ESP32 → MQTT → AWS IoT                                    │
+│  • FreeRTOS tasks coordinate all activity                             │
+│  • EEPROM stores config persistently                                  │
+│  • All sensor data (distance, temp, current) goes to cloud             │
+│                                                                       │
+└─────────────────────────────────────────────────────────────────────┘

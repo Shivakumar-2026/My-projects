@@ -1,0 +1,57 @@
+Peripheral,Signal Name,Port,Pin,Interface,Notes
+EEPROM,EEPROM_ENABLE,PB4,GPIO_PIN_4,GPIO,Chip select / write protect
+EEPROM,SDA,PC9,GPIO_PIN_9,I2C3,I2C3 SDA (AF4) - shared bus
+EEPROM,SCL,PA8,GPIO_PIN_8,I2C3,I2C3 SCL (AF4) - shared bus
+EEPROM,ADDR,-,0xA0,-,7-bit I2C address
+RTC,LSE_IN,-,-,-,32.768 kHz crystal
+RTC,LSE_OUT,-,-,-,32.768 kHz crystal
+RTC,VBAT,-,-,-,Coin battery backup
+RTC,BKP_DR1,-,-,-,Backup register (init flag 0x1234)
+Motor 1,DIR1,PB14,GPIO_PIN_14,GPIO,Direction control
+Motor 1,NSLEEP1,PB12,GPIO_PIN_12,GPIO,Sleep/enable
+Motor 1,PWM1,PA5,GPIO_PIN_5,TIM2_CH1,PWM output
+Motor 2,DIR2,PB13,GPIO_PIN_13,GPIO,Direction control
+Motor 2,NSLEEP2,PB2,GPIO_PIN_2,GPIO,Sleep/enable
+Motor 2,PWM2,PA6,GPIO_PIN_6,TIM3_CH1,PWM output
+Display (NV3030B),SPI_SCK,(SPI3),-,SPI3,Serial clock
+Display (NV3030B),SPI_MOSI,(SPI3),-,SPI3,Data out
+Display (NV3030B),SPI_MISO,(SPI3),-,SPI3,Data in (unused)
+Display (NV3030B),DC,PC11,GPIO_PIN_11,GPIO,Data/Command select
+Display (NV3030B),RST,PA15,GPIO_PIN_15,GPIO,Reset
+Display (NV3030B),CS,-,-,-,Shorted to GND on PCB
+Keypad (PCF8574),SDA,PB7,GPIO_PIN_7,I2C1,I2C1 SDA (AF4)
+Keypad (PCF8574),SCL,PB6,GPIO_PIN_6,I2C1,I2C1 SCL (AF4)
+Keypad (PCF8574),ADDR,-,0x27,-,7-bit I2C address
+Keypad (PCF8574),BTN_PREV,P0,-,GPIO,Button - Previous
+Keypad (PCF8574),BTN_DOWN,P1,-,GPIO,Button - Down
+Keypad (PCF8574),BTN_ENTER,P2,-,GPIO,Button - Enter
+Keypad (PCF8574),BTN_NEXT,P3,-,GPIO,Button - Next
+Keypad (PCF8574),BTN_UP,P4,-,GPIO,Button - Up
+Keypad (PCF8574),LED_COM,P5,-,GPIO,LED - Common
+Keypad (PCF8574),LED_STATUS,P6,-,GPIO,LED - Status
+Keypad (PCF8574),LED_LIVE,P7,-,GPIO,LED - Live
+Bluetooth (WiFi),WIFI_TXD,PC6,GPIO_PIN_6,UART6,TX
+Bluetooth (WiFi),WIFI_RXD,PC7,GPIO_PIN_7,UART6,RX
+Bluetooth (WiFi),WIFI_RESET_HS1,PB8,GPIO_PIN_8,GPIO,Reset HS1
+Bluetooth (WiFi),WIFI_RESET_HS2,PB9,GPIO_PIN_9,GPIO,Reset HS2
+Distance Sensor,DIS_SENSOR,PC5,GPIO_PIN_5,GPIO,Distance input
+Distance Sensor,DISTANCE_SENS_EN,PB5,GPIO_PIN_5,GPIO,Sensor enable
+Current Sense,M1_CURR_SENSE,PC4,GPIO_PIN_4,ADC1_IN14,Motor 1 current
+Current Sense,INPUT2_ADC,PA7,GPIO_PIN_7,ADC1_IN7,Current input 2
+Current Sense,INPUT3_ADC,PA1,GPIO_PIN_1,ADC1_IN1,Current input 3
+Temperature Sensor,TEMP_SENSOR,PB0,GPIO_PIN_0,ADC1_IN8,Thermistor input
+Buzzer,BUZZER,PB3,GPIO_PIN_3,GPIO,Active high - 5s pre-feed warn and distance<40cm
+Status LED,LED,PA0,GPIO_PIN_0,GPIO,Onboard LED
+RS485,RS485_ENABLE,PB15,GPIO_PIN_15,GPIO,DE/RE control
+RS485,TXD,PA9,GPIO_PIN_9,USART1,TX
+RS485,RXD,PA10,GPIO_PIN_10,USART1,RX
+GPS,GPS_RST,PC1,GPIO_PIN_1,GPIO,Reset
+GPS,TX,PA2,GPIO_PIN_2,USART2,TX
+GPS,RX,PA3,GPIO_PIN_3,USART2,RX
+System,nFAULT,PB10,GPIO_PIN_10,GPIO,Fault input
+System,SENS_PWR_CTRL,PB3,GPIO_PIN_3,GPIO,Unused - same pin as BUZZER
+System,KEY_INT,PC8,GPIO_PIN_8,GPIO,Keypad interrupt (rising edge)
+System,HW_ADD0,PC2,GPIO_PIN_2,GPIO,Hardware address bit 0
+System,HW_ADD1,PC3,GPIO_PIN_3,GPIO,Hardware address bit 1
+System,HW_ADD2,PC13,GPIO_PIN_13,GPIO,Hardware address bit 2
+System,HD_VER,PC0,GPIO_PIN_0,GPIO,Hardware version

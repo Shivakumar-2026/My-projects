@@ -1,0 +1,14 @@
+../App/Src/pcf8574.c:36:16:PCF8574_Ack	16	static
+../App/Src/pcf8574.c:58:16:PCF8574_SearchBuses	16	static
+../App/Src/pcf8574.c:105:13:PCF8574_Recover	16	static
+../App/Src/pcf8574.c:146:9:PCF8574_InitAuto	16	static
+../App/Src/pcf8574.c:189:9:PCF8574_Init	16	static
+../App/Src/pcf8574.c:198:9:PCF8574_GetBus	4	static
+../App/Src/pcf8574.c:205:6:PCF8574_Write	32	static
+../App/Src/pcf8574.c:234:19:PCF8574_Read	32	static
+../App/Src/pcf8574.c:320:9:PCF8574_Scan	16	static
+../App/Src/pcf8574.c:349:9:PCF8574_ScanAll	16	static
+../App/Src/pcf8574.c:376:9:PCF8574_GetAddr	4	static
+../App/Src/pcf8574.c:383:6:PCF8574_SetPin	16	static
+../App/Src/pcf8574.c:392:6:PCF8574_ResetPin	16	static
+../App/Src/pcf8574.c:401:6:PCF8574_ReleaseAll	8	static

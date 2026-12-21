@@ -1,0 +1,12 @@
+../USB_DEVICE/App/usbd_cdc_if.c:191:15:CDC_Init_FS	1
+../USB_DEVICE/App/usbd_cdc_if.c:205:15:CDC_DeInit_FS	1
+../USB_DEVICE/App/usbd_cdc_if.c:219:15:CDC_Control_FS	1
+../USB_DEVICE/App/usbd_cdc_if.c:300:15:CDC_Receive_FS	1
+../USB_DEVICE/App/usbd_cdc_if.c:336:9:CDC_Transmit_FS	2
+../USB_DEVICE/App/usbd_cdc_if.c:362:15:CDC_TransmitCplt_FS	1
+../USB_DEVICE/App/usbd_cdc_if.c:385:9:CDC_Connected	3
+../USB_DEVICE/App/usbd_cdc_if.c:404:9:CDC_Transmit	4
+../USB_DEVICE/App/usbd_cdc_if.c:431:9:USBConsole_Write	6
+../USB_DEVICE/App/usbd_cdc_if.c:463:16:USBConsoleTxBusy	4
+../USB_DEVICE/App/usbd_cdc_if.c:496:13:USBConsoleTask	11
+../USB_DEVICE/App/usbd_cdc_if.c:578:6:USBConsole_Init	3

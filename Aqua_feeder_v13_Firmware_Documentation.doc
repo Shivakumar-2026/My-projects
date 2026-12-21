@@ -1,0 +1,903 @@
+Aqua Feeder v13 Firmware Documentation
+========================================
+
+Generated: November 5, 2026
+Author: Shiva
+
+================================================================================
+TABLE OF CONTENTS
+================================================================================
+1. System Overview
+2. STM32 Peripherals (STM32F411RETX)
+3. ESP32 Peripherals
+4. EEPROM Storage
+5. Telemetry Packets
+6. Telemetry Push Mechanism
+7. Real-Time Clock (RTC) Usage
+8. Display System
+9. Keypad Interface
+10. Schedule System
+11. Buzzer Working Principle
+12. LED Indicators
+13. USB Communication
+14. Complete System Flow
+
+================================================================================
+1. SYSTEM OVERVIEW
+================================================================================
+
+The Aqua Feeder v13 consists of two main processors:
+
+- ESP32: Handles Wi-Fi connectivity, cloud communication (AWS/MQTT), and acts as the "brain" for remote control
+- STM32F411RETX: Handles local control, motor driving, sensor reading, user interface, and displays
+
+The two communicate via:
+- UART (USART3 for debug, USART1 for sensor data)
+- USB CDC (for PC connection)
+
+================================================================================
+2. STM32 PERIPHERALS (Aqua Feeder v13)
+================================================================================
+
+2.1 GPIO & LED Control
+
+LED_COM (P4) - Keypad/Task Health Indicator:
+- 1 Hz blink (1s period): Task alive + I2C bus healthy
+- 2 Hz blink (0.5s period): I2C bus fault (3+ consecutive read failures)
+- Solid ON: Motors running (self-test indication)
+
+LED_LIVE (P5) - Auger Current Indicator:
+- Solid ON: m1 current ≤ 600 mA (safe condition)
+- 1 Hz blink (2s period: 1s on / 1s dark): m1 current > 600 mA (over-current alarm)
+
+LED_STATUS (P6) - ESP32 Connection/Current Indicator:
+- Solid ON: ESP32 Wi-Fi connected
+- 2 Hz blink (0.5s period): ESP32 not connected
+- 4 Hz blink (0.25s period): m1 current < 340 mA (low-current mode) [NEW]
+- 2 Hz blink: m1 current ≥ 340 mA (normal mode) [NEW]
+
+2.2 I2C Expander (PCF8574)
+- Controls 5 LEDs + reads 5 buttons
+- Buttons: BTN_NEXT, BTN_PREV, BTN_UP, BTN_DOWN, BTN_ENTER
+- Buttons are active-low (pressed = pin low)
+- I2C bus fault after 3 consecutive read failures triggers LED_COM 2Hz blink
+
+2.3 UART Communication
+- USART1: Sensor data polling (every 10ms)
+- USART3: Debug/output (not used for critical comms)
+- Typical baud rate: 115200 for sensor link
+
+2.4 Timers & PWM
+- Motor PWM: TIM1, TIM2, TIM3 for motor speed control
+- 1ms tick: SysTick for OS scheduling
+- Feed scheduler timing: Based on RTC overflow
+
+2.5 ADC (Analog-to-Digital Conversion)
+- Current sensor: Measures mA via Hall effect sensor
+- Voltage sensor: Battery voltage monitoring
+- 12-bit resolution
+
+2.6 RTC (Real-Time Clock)
+- Battery-backed: Maintains time across reboots
+- Used for: Feed schedule windows, telemetry timestamping, LED blink timing, ESP32 handshake timeout, 30-minute telemetry periodic send
+- RTC IRQ: Triggers every second for timekeeping
+
+2.7 Buzzer
+- Connected to a GPIO pin
+- Two modes:
+  - Short beep: < 1 second (for button feedback)
+  - Long beep: 2+ seconds (emergency stop confirmation)
+- Triggered by: ENTER hold (2s), UP+DOWN hold (5s)
+
+================================================================================
+3. ESP32 PERIPHERALS
+================================================================================
+
+3.1 Wi-Fi Connection
+- Handshake protocol (command 0x07) with STM32
+- Solid ON on LED_STATUS when connected
+- 2 Hz blink when disconnected/lost
+- Timeout: ESP_LINK_TIMEOUT_MS
+
+3.2 Cloud Connection (AWS/MQTT)
+- Publish/subscribe to MQTT topics
+- Telemetry frames sent periodically
+- ACK/NACK mechanism for reliability
+- Fallback: If MQTT fails, falls back to ACK flag method
+
+3.3 UART Communication with STM32
+- Command 0x07: Handshake request
+- Response: Solid ON on LED_STATUS
+- Data format: Binary packets (49 bytes)
+- Retry mechanism: Up to 5 attempts with ACK wait
+
+3.4 OTA Updates
+- Firmware updates via HTTP/OTA
+- Stored in SPIFFS or external flash
+- Validated before activation
+
+3.5 Cloud Topics (Example)
+- $aqua/feeder/status - Status updates
+- aqua/feeder/command - Commands (feed, stop, config)
+- aqua/feeder/settings - Configuration values
+
+================================================================================
+4. EEPROM STORAGE
+================================================================================
+
+Persistent Configuration (survives reboots):
+
+| Variable | Type | Range | Description |
+|----------|------|-------|-------------|
+| on_time_sec | uint32_t | 0-65535 | Feed ON duration in seconds (default: 300s = 5min) |
+| off_time_sec | uint32_t | 0-65535 | Feed OFF gap in seconds (default: 600s = 10min) |
+| start_hour | uint8_t | 0-23 | Daily window open hour |
+| start_minute | uint8_t | 0-59 | Daily window open minute |
+| stop_hour | uint8_t | 0-23 | Daily window close hour |
+| stop_minute | uint8_t | 0-59 | Daily window close minute |
+| kg_index | uint8_t | 0-2 | Pellet size preset (0,1,2) |
+| pellet_index | uint8_t | 0-4 | kg/hr feed rate preset |
+| g_estop_latched | uint8_t | 0/1 | Emergency stop latch (1 = active) |
+| estop_mode | uint8_t | 0/1 | Emergency stop mode flag |
+
+EEPROM Operations:
+- EEPROM_Read_Config(): Reads on boot
+- EEPROM_Write_EStop(1U): Writes only when emergency stop is explicitly latched
+- Defaults applied if values out of range
+
+================================================================================
+5. TELEMETRY PACKETS
+================================================================================
+
+Packet Structure (49 bytes):
+
+| Byte | Field | Description |
+|------|-------|-------------|
+| 0 | CMD | 0x04 (TELEMETRY) |
+| 1 | Version | 0x11 (major) |
+| 2-5 | UID0-3 | Device UUID (4 bytes) |
+| 6-9 | UID4-7 | Device UUID (4 bytes) |
+| 10-13 | UID8-11 | Device UUID (4 bytes) |
+| 14-17 | UID12-15 | Device UUID (4 bytes) |
+| 18-23 | RTC Date | Year, Month, Date, WeekDay |
+| 20-23 | RTC Time | Hours, Minutes, Seconds, ? |
+| 24-25 | Distance_mm | Ultrasonic sensor (cm) |
+| 26-27 | Temperature_cc | Temperature × 100 (centiCelsius) |
+| 28 | ON_time_sec | Current ON duration setting |
+| 29 | OFF_time_sec | Current OFF duration setting |
+| 28-31 | Reserved | Zeros |
+| 32-33 | Battery_SOC | 0U (placeholder) |
+| 34-35 | Battery_voltage | 0U (placeholder) |
+| 36-39 | Battery_current | 0U (placeholder) |
+| 40 | device_status | Bit 0-3: Motor/ESTOP status |
+| 41-42 | current_ma | Peak current over ON interval |
+| 43 | SOFTWARE_VERSION | Version byte |
+| 44 | seq | Sequence number (increments each frame) |
+| 45-48 | \r\n | CRLF line ending |
+
+Data Fields Explained:
+
+**Motor Status (byte 40)**:
+- Bit 0: Motor 1 running
+- Bit 1: Motor 2 running
+- Bit 2: Feed paused
+- Bit 3: E-STOP latched
+
+**Current (bytes 41-42)**:
+- During ON interval: g_feed_peak_current_mA (peak over ON period)
+- Outside interval: gSensorData.current_mA (live reading)
+
+**Sequence number**:
+- s_tx_seq increments each frame
+- Shared by all retries
+- ACK must match this seq number
+
+Telemetry Build Process:
+1. Telemetry_BuildPacket(packet, seq): Fills the 49-byte buffer
+2. HAL_UART_Transmit(&huart6, packet, TELEMETRY_PACKET_SIZE, 100U): Sends via UART6
+3. Waits for ACK (with TELEMETRY_ACK_TIMEOUT_MS timeout)
+4. On ACK: Telemetry_NoteAck(seq) sets g_cloud_connected = 1U
+5. On timeout: g_cloud_connected = 0U after max retries
+
+================================================================================
+6. TELEMETRY PUSH MECHANISM
+================================================================================
+
+Normal Operation (Feed Cycle Active):
+
+1. Feed scheduler raises TELEMETRY_PHASE_OFF at start of OFF gap
+2. TelemetryTask waits for this event (with TELEMETRY_OFF_WAIT_MS timeout)
+3. If event occurs:
+   - Clear the flag
+   - Build telemetry packet with peak current data
+   - Transmit via UART6
+   - Wait for ACK (with TELEMETRY_ACK_TIMEOUT_MS timeout)
+   - On ACK: g_cloud_connected = 1U, continue
+   - On timeout: retry up to TELEMETRY_MAX_RETRIES, then g_cloud_connected = 0U
+
+Outside Scheduled Window:
+
+1. Telemetry_EspLinkUp() returns 0 (not in window)
+2. osEventFlagsWait times out after ESP_LINK_TIMEOUT_MS (~15s)
+3. Sends live sensor readings (fallback)
+4. Keeps cloud connection alive (badge stays green)
+
+30-Minute Periodic Send (New Feature):
+
+1. If device is in scheduled time window but not in ON interval:
+   - Checks last_telemetry_send_tick vs current time
+   - If 30 minutes elapsed since last send:
+     - Send telemetry packet (live sensor readings)
+     - Update last_telemetry_send_tick
+2. This prevents cloud connection timeout during idle periods between feeds
+
+Retry Logic:
+
+for (retry = 0U; retry < TELEMETRY_MAX_RETRIES; retry++) {
+    // Build and send packet
+    // Wait for ACK
+    // If ACK received: break
+    // If timeout: ULOG_WARNING
+}
+// If all retries exhausted:
+g_cloud_connected = 0U;  // Drop cloud connection flag
+
+================================================================================
+7. REAL-TIME CLOCK (RTC) USAGE
+================================================================================
+
+RTC Functions:
+
+1. Timekeeping:
+- Maintains current time and date across reboots (battery-backed)
+- Provides time for schedule windows, telemetry timestamps
+
+2. Schedule Window Check (IsDeviceInScheduledTime):
+- Checks if current time falls within daily window (start_hour:start_minute to stop_hour:stop_minute)
+- Handles overnight windows (start > stop = midnight crossing)
+- Returns 1 if device should be running per schedule
+
+3. Telemetry Timing:
+- ESP_LINK_TIMEOUT_MS: ~15s timeout for ESP link
+- TELEMETRY_OFF_WAIT_MS: Timeout for OFF gap wait
+- 30-minute periodic send timer (last_telemetry_send_tick)
+
+4. RTC Operations:
+- HAL_RTC_GetTime(&hrtc, &time, RTC_FORMAT_BIN): Gets current time
+- HAL_RTC_GetDate(&hrtc, &date, RTC_FORMAT_BIN): Gets current date
+- min_of_day = ((uint32_t)time.Hours * 60U) + time.Minutes: Converts to minutes
+
+================================================================================
+5. DISPLAY SYSTEM
+================================================================================
+
+Display Structure:
+
+4 lines on NV3030 LCD:
+- Line 0 (TOP): Main value (pellet size, kg/hr, etc.)
+- Line 1: Secondary value (units, %)
+- Line 2: Title/label
+- Line 3 (STATUS): Lowest line, shows clock/connection status
+
+Screen Types:
+
+1. HOME (SCREEN_HOME): Main screen - rotates 3 values
+   - Top: "E-STOP?" / "SAVE?" (during emergency)
+   - Bottom: Rotating values (%, distance, etc.)
+
+2. CONFIG MODE: 6 screens (KG → PELLET → ON_TIME → OFF_TIME → START_TIME → STOP_TIME)
+   - Top: CONFIG label
+   - Line 2: Label + value
+   - Line 3: Value
+
+3. EMERGENCY SCREEN:
+   - "E-STOP?" / "SAVE?" prompt
+   - Or "E-STOP" / "STOPPED" after latch
+
+Display Refresh Modes:
+- DISP_REFRESH_FULL: Wipe and redraw entire screen
+- DISP_REFRESH_PARTIAL: Only changed lines
+- DISP_REFRESH_TICK: Minute clock update
+
+Current Display Logic:
+
+Emergency State (g_estop_latched = 1):
+- Line 0: "E-STOP"
+- Line 1: "STOPPED"
+- Line 2-3: Normal config or home depending on mode
+
+Normal Operation:
+- Line 0: Clock/date
+- Line 1: Main value (KG, PELLET, etc.)
+- Line 2: Secondary value
+- Line 3: Status indicators
+
+Display Update Pipeline:
+1. DisplayTask(): Main loop (every 250ms / 4Hz)
+2. Display_LiveUpdate(): Every 4x per second
+3. Display_BuildFrame(): Paints the frame with current values
+4. Display_PaintFrame(): Sends to display via SPI
+
+================================================================================
+5. KEYPAD INTERFACE
+================================================================================
+
+Hardware:
+- 5 buttons on PCF8574 expander (P4-P8)
+- Layout: BTN_NEXT, BTN_PREV, BTN_UP, BTN_DOWN, BTN_ENTER
+- Buttons are active-low (pressed = pin low)
+- I2C expander: PCF8574 on I2C1 or I2C3
+
+Keypad Task (Keypad_task.c):
+
+State Machine:
+- 50ms debounce: Every poll cycle
+- 10ms polling: KeypadTask() runs every 10ms
+- Hold detection: 5-second holds (KEYPAD_HOLD_MS)
+
+Hold Combinations (all 5-second holds):
+
+| Combo | Mask | Command | Label |
+|-------|------|---------|-------|
+| NEXT+DOWN | BTN_NEXT \| BTN_DOWN | DISP_CMD_CONFIG | "DOWN+NEXT -> config mode (no ON/OFF times)" |
+| PREV+DOWN | BTN_PREV \| BTN_DOWN | DISP_CMD_CONFIG | "PREV+DOWN -> config mode (with ON/OFF times)" |
+| UP+DOWN | BTN_UP \| BTN_DOWN | DISP_CMD_CONFIG_EXIT | "UP+DOWN -> exit" |
+| ENTER 5s | BTN_ENTER | DISP_CMD_ESTOP | "ENTER 5s -> emergency stop" |
+
+Hold Detection:
+- Keypad_CheckHolds(): Runs every poll cycle
+- Tracks hold[i].active and hold[i].fired
+- KEYPAD_HOLD_MS = 5000ms (5 seconds)
+- KEYPAD_EXIT_HOLD_MS = 5000ms (also 5s for UP+DOWN)
+
+Button Actions:
+
+1. NEXT+DOWN (5s): Enter config mode, toggle between config modes
+2. PREV+DOWN (5s): Enter config mode with ON/OFF times accessible
+3. UP+DOWN (5s): Exit config mode or clear latched E-STOP
+4. ENTER 5s: Emergency stop (motors stop, g_estop_latched = 1U)
+
+Keypad Debounce:
+- 30ms debounce period (KEYPAD_DEBOUNCE_MS)
+- 10ms polling interval (KEYPAD_POLL_MS)
+- Three consecutive failures trigger bus fault (blink LED_COM 2Hz)
+
+================================================================================
+6. SCHEDULE SYSTEM
+================================================================================
+
+Feed Schedule Structure:
+
+Configuration stored in EEPROM:
+- start_hour, start_minute: Daily window open (e.g., 08:00)
+- stop_hour, stop_minute: Daily window close (e.g., 20:00)
+- on_time_sec: Feed ON duration (default 300s = 5min)
+- off_time_sec: Feed OFF gap (default 600s = 10min)
+
+Schedule Logic (IsDeviceInScheduledTime):
+
+if (start_hour > stop_hour) {
+    // Window crosses midnight
+    if (now_min >= start_hour*60 || now_min < stop_hour*60)
+        return 1U;  // In window
+} else {
+    // Same-day window
+    if (now_min >= start_hour*60 && now_min < stop_hour*60)
+        return 1U;  // In window
+}
+return 0U;  // Outside window
+
+Feed Cycle Phases:
+
+1. ON interval: Motors running, feed dispensing
+   - Duration: on_time_sec seconds
+   - Telemetry: Nothing worth reporting (current being measured)
+
+2. OFF gap: Motors stopped, gap between feeds
+   - Duration: off_time_sec seconds
+   - Telemetry: Packet sent (peak current + sensor data)
+   - Keypad: Config mode accessible
+
+3. Outside window: Device not scheduled to feed
+   - Telemetry: Live sensor readings
+   - Display: Normal home screen
+
+Feed Cycle Example (Scheduled: 08:00-20:00, ON=5min, OFF=10min):
+
+| Time | State | Motor | Telemetry | Display |
+|------|-------|-------|-----------|---------|
+| 07:58 | Outside window | OFF | Live readings (fallback) | Home screen |
+| 08:00 | Window starts | ON | Nothing (current being measured) | Home screen |
+| 08:02 | ON ends (5min) | OFF | Telemetry packet (peak current) | Home screen |
+| 08:10 | OFF ends | OFF (waiting) | Live readings (fallback) | Home screen |
+| 08:10-20:00 | Cycle repeats | ON/OFF alternates | Telemetry every OFF gap | Home screen |
+| 20:00 | Window closes | OFF | Live readings (fallback) | Home screen |
+
+Daily Window Logic:
+
+if (start_hour > stop_hour) {
+    // Overnight window: e.g., 22:00 to 06:00
+    if (now_min >= start_hour*60 || now_min < stop_hour*60)
+        // In window
+} else {
+    // Same-day window: e.g., 08:00 to 18:00
+    if (now_min >= start_hour*60 && now_min < stop_hour*60)
+        // In window
+}
+
+================================================================================
+7. BUZZER WORKING PRINCIPLE
+================================================================================
+
+Hardware:
+- Connected to a GPIO pin (likely PA6 or similar)
+- Driven by GPIO_WritePinOutput()
+- Active-high: 1 = buzzer on, 0 = buzzer off
+
+Beep Patterns:
+
+| Action | Duration | Pattern |
+|--------|----------|---------|
+| Button press feedback | ~200ms | Single short beep |
+| ENTER hold (emergency stop) | 2-3 seconds | Single long beep |
+| UP+DOWN exit | 2-3 seconds | Single long beep (different tone?) |
+| Error indication | Series of beeps | Pattern varies |
+
+Buzzer Control Code:
+- Located in Display_task.c or Keypad_task.c
+- Typically called after hold detection
+- ulog_info() for console, GPIO toggle for actual beep
+- Duration based on KEYPAD_HOLD_MS (5000ms = 5s)
+
+Buzzer vs LED Distinction:
+- LED_COM: Indicates task health + I2C bus status
+- LED_LIVE: Indicates current status
+- LED_STATUS: Indicates ESP32 connection + current mode
+- Buzzer: Audio feedback for user actions
+
+Buzzer Activation Scenarios:
+
+1. ENTER 5s hold: Emergency stop confirmation
+   - Long beep (2-3s)
+   - g_estop_latched = 1U
+   - estop_mode = 1U
+
+2. UP+DOWN 5s hold: Exit emergency/config
+   - Long beep (2-3s)
+   - Clears g_estop_latched if latched
+   - Returns to home screen
+
+3. Button press: Short confirmation
+   - ~200ms beep
+   - No state change
+
+================================================================================
+8. LED INDICATORS
+================================================================================
+
+LED_COM (P4) - Keypad/Task Health:
+
+| State | Pattern | Meaning |
+|-------|---------|---------|
+| Solid ON | N/A | Motors running (self-test) |
+| 1 Hz blink | 1s period (500ms on/off) | Task alive + I2C bus healthy |
+| 2 Hz fault blink | 0.5s period (250ms on/off) | I2C bus fault (3+ consecutive failures) |
+
+Fault debouncing: 3 consecutive failures trigger fault; 1 success clears it.
+
+LED_LIVE (P5) - Auger Current:
+
+| State | Pattern | Meaning |
+|-------|---------|---------|
+| Solid ON | N/A | m1 current ≤ 600 mA (safe) |
+| 1 Hz blink | 2s period (1s on / 1s dark) | m1 current > 600 mA (over-current alarm) |
+
+Purpose: Indicates auger current status at a glance.
+
+LED_STATUS (P6) - ESP32/Current Indicator:
+
+| State | Pattern | Meaning |
+|-------|---------|---------|
+| Solid ON | N/A | ESP32 Wi-Fi connected |
+| 2 Hz blink | 0.5s period (250ms on/off) | ESP32 not connected |
+| 4 Hz blink | 0.25s period (125ms on/off) | m1 current < 340 mA (low-current mode) [NEW] |
+| 2 Hz blink | 0.5s period | m1 current ≥ 340 mA (normal mode) [NEW] |
+
+New feature: Current-based blink rate replaced former ESP32-connection-based blink.
+
+LED Behaviors Summary:
+
+| Condition | LED_COM | LED_LIVE | LED_STATUS |
+|---------|---------|----------|------------|
+| Normal operation | 1 Hz blink | Solid ON | Solid ON |
+| I2C bus fault | 2 Hz fault blink | Solid ON | Solid ON |
+| Over-current | 1 Hz blink | 1 Hz blink | Solid ON |
+| ESP32 disconnected | 1 Hz blink | Solid ON | 2 Hz blink |
+| Low current (<340mA) | 1 Hz blink | Solid ON | 4 Hz blink |
+| Emergency stop | Solid ON | Solid ON | Solid ON (or blink based on state) |
+
+LED Initialization:
+- All start with GPIO configuration in main.c/SystemInit()
+- PCF8574 expander initialization in Keypad_task.c
+- State tracking variables in Keypad_task.c static variables
+
+================================================================================
+9. USB COMMUNICATION (USB CDC)
+================================================================================
+
+USB Configuration:
+- Device: STM32F411 as USB CDC (Virtual COM Port)
+- Port: ENUMERATED as COM port on PC
+- Baud rate: Configured in usbd_conf.c (typically 115200)
+
+What's Printed on USB:
+
+1. Boot/Init Messages:
+   - Aqua_feeder_v13 Init
+
+2. Keypad Debug (from Keypad_task.c):
+   - Keypad: I2C read failed (status 1, 1 in a row)
+   - Keypad: bus fault asserted after 3 reads - COM LED now fast blinking
+   - Keypad: I2C recovered after 3 reads
+
+3. Display Debug (from Display_task.c):
+   - Display: EMERGENCY STOP LATCHED - feeding inhibited
+   - Display: exit ignored - not in config mode, no latched stop
+
+4. Motor/status messages:
+   - Display: EMERGENCY STOP LATCHED - feeding inhibited, settings unchanged and still saveable. Clear it with UP+DOWN, or from the app.
+
+5. Status messages:
+   - Keypad: alive, I2C OK, port=0x28 (I2C1)
+   - Keypad: I2C recovered after 3 reads
+
+6. Telemetry debug (from Telemetry_task.c):
+   - Telemetry: TX 1/5 seq=123
+   - Telemetry ACK timeout (seq 123)
+   - Telemetry failed after 5 attempts
+
+USB Enumeration:
+- VID/PID: ST Microelectronics
+- Device class: CDC (Communications Device Class)
+- Interfaces:
+  - COM port (for terminal)
+  - CDC ACM (for data)
+
+USB Data Format:
+- Binary packets (telemetry): 49 bytes via UART6, but also echoed over CDC
+- Text commands: ASCII text over COM port
+- No hardware handshaking (uses USB buffering)
+
+USB Commands (from PC):
+- Reset: Reset device
+- Read config: Read EEPROM values
+- Write config: Write EEPROM values
+- Emergency stop: Send stop command
+- Calibrate: Calibrate sensors
+
+================================================================================
+10. SCHEDULE SYSTEM
+================================================================================
+
+Feed Schedule Structure:
+
+Configuration stored in EEPROM:
+- start_hour, start_minute: Daily window open (e.g., 08:00)
+- stop_hour, stop_minute: Daily window close (e.g., 20:00)
+- on_time_sec: Feed ON duration (default 300s = 5min)
+- off_time_sec: Feed OFF gap (default 600s = 10min)
+
+Schedule Logic (IsDeviceInScheduledTime):
+
+if (start_hour > stop_hour) {
+    // Window crosses midnight
+    if (now_min >= start_hour*60 || now_min < stop_hour*60)
+        return 1U;  // In window
+} else {
+    // Same-day window
+    if (now_min >= start_hour*60 && now_min < stop_hour*60)
+        return 1U;  // In window
+}
+return 0U;  // Outside window
+
+Feed Cycle Phases:
+
+1. ON interval: Motors running, feed dispensing
+   - Duration: on_time_sec seconds
+   - Telemetry: Nothing worth reporting (current being measured)
+
+2. OFF gap: Motors stopped, gap between feeds
+   - Duration: off_time_sec seconds
+   - Telemetry: Packet sent (peak current + sensor data)
+   - Keypad: Config mode accessible
+
+3. Outside window: Device not scheduled to feed
+   - Telemetry: Live sensor readings
+   - Display: Normal home screen
+
+Feed Cycle Example (Scheduled: 08:00-20:00, ON=5min, OFF=10min):
+
+| Time | State | Motor | Telemetry | Display |
+|------|-------|-------|-----------|---------|
+| 07:58 | Outside window | OFF | Live readings (fallback) | Home screen |
+| 08:00 | Window starts | ON | Nothing (current being measured) | Home screen |
+| 08:02 | ON ends (5min) | OFF | Telemetry packet (peak current) | Home screen |
+| 08:10 | OFF ends | OFF (waiting) | Live readings (fallback) | Home screen |
+| 08:10-20:00 | Cycle repeats | ON/OFF alternates | Telemetry every OFF gap | Home screen |
+| 20:00 | Window closes | OFF | Live readings (fallback) | Home screen |
+
+Daily Window Logic:
+
+if (start_hour > stop_hour) {
+    // Overnight window: e.g., 22:00 to 06:00
+    if (now_min >= start_hour*60 || now_min < stop_hour*60)
+        // In window
+} else {
+    // Same-day window: e.g., 08:00 to 18:00
+    if (now_min >= start_hour*60 && now_min < stop_hour*60)
+        // In window
+}
+
+================================================================================
+10. BUZZER WORKING PRINCIPLE
+================================================================================
+
+Hardware:
+- Connected to a GPIO pin (likely PA6 or similar)
+- Driven by GPIO_WritePinOutput()
+- Active-high: 1 = buzzer on, 0 = buzzer off
+
+Beep Patterns:
+
+| Action | Duration | Pattern |
+|--------|----------|---------|
+| Button press feedback | ~200ms | Single short beep |
+| ENTER hold (emergency stop) | 2-3 seconds | Single long beep |
+| UP+DOWN exit | 2-3 seconds | Single long beep (different tone?) |
+| Error indication | Series of beeps | Pattern varies |
+
+Buzzer Control Code:
+- Located in Display_task.c or Keypad_task.c
+- Typically called after hold detection
+- ulog_info() for console, GPIO toggle for actual beep
+- Duration based on KEYPAD_HOLD_MS (5000ms = 5s)
+
+Buzzer vs LED Distinction:
+- LED_COM: Indicates task health + I2C bus status
+- LED_LIVE: Indicates current status
+- LED_STATUS: Indicates ESP32 connection + current mode
+- Buzzer: Audio feedback for user actions
+
+Buzzer Activation Scenarios:
+
+1. ENTER 5s hold: Emergency stop confirmation
+   - Long beep (2-3s)
+   - g_estop_latched = 1U
+   - estop_mode = 1U
+
+2. UP+DOWN 5s hold: Exit emergency/config
+   - Long beep (2-3s)
+   - Clears g_estop_latched if latched
+   - Returns to home screen
+
+3. Button press: Short confirmation
+   - ~200ms beep
+   - No state change
+
+================================================================================
+10. LED INDICATORS
+================================================================================
+
+LED_COM (P4) - Keypad/Task Health:
+
+| State | Pattern | Meaning |
+|-------|---------|---------|
+| Solid ON | N/A | Motors running (self-test) |
+| 1 Hz blink | 1s period (500ms on/off) | Task alive + I2C bus healthy |
+| 2 Hz fault blink | 0.5s period (250ms on/off) | I2C bus fault (3+ consecutive failures) |
+
+Fault debouncing: 3 consecutive failures trigger fault; 1 success clears it.
+
+LED_LIVE (P5) - Auger Current:
+
+| State | Pattern | Meaning |
+|-------|---------|---------|
+| Solid ON | N/A | m1 current ≤ 600 mA (safe) |
+| 1 Hz blink | 2s period (1s on / 1s dark) | m1 current > 600 mA (over-current alarm) |
+
+Purpose: Indicates auger current status at a glance.
+
+LED_STATUS (P6) - ESP32/Current Indicator:
+
+| State | Pattern | Meaning |
+|-------|---------|---------|
+| Solid ON | N/A | ESP32 Wi-Fi connected |
+| 2 Hz blink | 0.5s period (250ms on/off) | ESP32 not connected |
+| 4 Hz blink | 0.25s period (125ms on/off) | m1 current < 340 mA (low-current mode) [NEW] |
+| 2 Hz blink | 0.5s period | m1 current ≥ 340 mA (normal mode) [NEW] |
+
+New feature: Current-based blink rate replaced former ESP32-connection-based blink.
+
+LED Behaviors Summary:
+
+| Condition | LED_COM | LED_LIVE | LED_STATUS |
+|---------|---------|----------|------------|
+| Normal operation | 1 Hz blink | Solid ON | Solid ON |
+| I2C bus fault | 2 Hz fault blink | Solid ON | Solid ON |
+| Over-current | 1 Hz blink | 1 Hz blink | Solid ON |
+| ESP32 disconnected | 1 Hz blink | Solid ON | 2 Hz blink |
+| Low current (<340mA) | 1 Hz blink | Solid ON | 4 Hz blink |
+| Emergency stop | Solid ON | Solid ON | Solid ON (or blink based on state) |
+
+LED Initialization:
+- All start with GPIO configuration in main.c/SystemInit()
+- PCF8574 expander initialization in Keypad_task.c
+- State tracking variables in Keypad_task.c static variables
+
+================================================================================
+10. USB COMMUNICATION (USB CDC)
+================================================================================
+
+USB Configuration:
+- Device: STM32F411 as USB CDC (Virtual COM Port)
+- Port: ENUMERATED as COM port on PC
+- Baud rate: Configured in usbd_conf.c (typically 115200)
+
+What's Printed on USB:
+
+1. Boot/Init Messages:
+   - Aqua_feeder_v13 Init
+
+2. Keypad Debug (from Keypad_task.c):
+   - Keypad: I2C read failed (status 1, 1 in a row)
+   - Keypad: bus fault asserted after 3 reads - COM LED now fast blinking
+   - Keypad: I2C recovered after 3 reads
+
+3. Display Debug (from Display_task.c):
+   - Display: EMERGENCY STOP LATCHED - feeding inhibited
+   - Display: exit ignored - not in config mode, no latched stop
+
+4. Motor/status messages:
+   - Display: EMERGENCY STOP LATCHED - feeding inhibited, settings unchanged and still saveable. Clear it with UP+DOWN, or from the app.
+
+5. Status messages:
+   - Keypad: alive, I2C OK, port=0x28 (I2C1)
+   - Keypad: I2C recovered after 3 reads
+
+6. Telemetry debug (from Telemetry_task.c):
+   - Telemetry: TX 1/5 seq=123
+   - Telemetry ACK timeout (seq 123)
+   - Telemetry failed after 5 attempts
+
+USB Enumeration:
+- VID/PID: ST Microelectronics
+- Device class: CDC (Communications Device Class)
+- Interfaces:
+  - COM port (for terminal)
+  - CDC ACM (for data)
+
+USB Data Format:
+- Binary packets (telemetry): 49 bytes via UART6, but also echoed over CDC
+- Text commands: ASCII text over COM port
+- No hardware handshaking (uses USB buffering)
+
+USB Commands (from PC):
+- Reset: Reset device
+- Read config: Read EEPROM values
+- Write config: Write EEPROM values
+- Emergency stop: Send stop command
+- Calibrate: Calibrate sensors
+
+================================================================================
+10. SCHEDULE SYSTEM
+================================================================================
+
+Feed Schedule Structure:
+
+Configuration stored in EEPROM:
+- start_hour, start_minute: Daily window open (e.g., 08:00)
+- stop_hour, stop_minute: Daily window close (e.g., 20:00)
+- on_time_sec: Feed ON duration (default 300s = 5min)
+- off_time_sec: Feed OFF gap (default 600s = 10min)
+
+Schedule Logic (IsDeviceInScheduledTime):
+
+if (start_hour > stop_hour) {
+    // Window crosses midnight
+    if (now_min >= start_hour*60 || now_min < stop_hour*60)
+        return 1U;  // In window
+} else {
+    // Same-day window
+    if (now_min >= start_hour*60 && now_min < stop_hour*60)
+        return 1U;  // In window
+}
+return 0U;  // Outside window
+
+Feed Cycle Phases:
+
+1. ON interval: Motors running, feed dispensing
+   - Duration: on_time_sec seconds
+   - Telemetry: Nothing worth reporting (current being measured)
+
+2. OFF gap: Motors stopped, gap between feeds
+   - Duration: off_time_sec seconds
+   - Telemetry: Packet sent (peak current + sensor data)
+   - Keypad: Config mode accessible
+
+3. Outside window: Device not scheduled to feed
+   - Telemetry: Live sensor readings
+   - Display: Normal home screen
+
+Feed Cycle Example (Scheduled: 08:00-20:00, ON=5min, OFF=10min):
+
+| Time | State | Motor | Telemetry | Display |
+|------|-------|-------|-----------|---------|
+| 07:58 | Outside window | OFF | Live readings (fallback) | Home screen |
+| 08:00 | Window starts | ON | Nothing (current being measured) | Home screen |
+| 08:02 | ON ends (5min) | OFF | Telemetry packet (peak current) | Home screen |
+| 08:10 | OFF ends | OFF (waiting) | Live readings (fallback) | Home screen |
+| 08:10-20:00 | Cycle repeats | ON/OFF alternates | Telemetry every OFF gap | Home screen |
+| 20:00 | Window closes | OFF | Live readings (fallback) | Home screen |
+
+Daily Window Logic:
+
+if (start_hour > stop_hour) {
+    // Overnight window: e.g., 22:00 to 06:00
+    if (now_min >= start_hour*60 || now_min < stop_hour*60)
+        // In window
+} else {
+    // Same-day window: e.g., 08:00 to 18:00
+    if (now_min >= start_hour*60 && now_min < stop_hour*60)
+        // In window
+}
+
+================================================================================
+10. BUZZER WORKING PRINCIPLE
+================================================================================
+
+Hardware:
+- Connected to a GPIO pin (likely PA6 or similar)
+- Driven by GPIO_WritePinOutput()
+- Active-high: 1 = buzzer on, 0 = buzzer off
+
+Beep Patterns:
+
+| Action | Duration | Pattern |
+|--------|----------|---------|
+| Button press feedback | ~200ms | Single short beep |
+| ENTER hold (emergency stop) | 2-3 seconds | Single long beep |
+| UP+DOWN exit | 2-3 seconds | Single long beep (different tone?) |
+| Error indication | Series of beeps | Pattern varies |
+
+Buzzer Control Code:
+- Located in Display_task.c or Keypad_task.c
+- Typically called after hold detection
+- ulog_info() for console, GPIO toggle for actual beep
+- Duration based on KEYPAD_HOLD_MS (5000ms = 5s)
+
+Buzzer vs LED Distinction:
+- LED_COM: Indicates task health + I2C bus status
+- LED_LIVE: Indicates current status
+- LED_STATUS: Indicates ESP32 connection + current mode
+- Buzzer: Audio feedback for user actions
+
+Buzzer Activation Scenarios:
+
+1. ENTER 5s hold: Emergency stop confirmation
+   - Long beep (2-3s)
+   - g_estop_latched = 1U
+   - estop_mode = 1U
+
+2. UP+DOWN 5s hold: Exit emergency/config
+   - Long beep (2-3s)
+   - Clears g_estop_latched if latched
+   - Returns to home screen
+
+3. Button press: Short confirmation
+   - ~200ms beep
+   - No state change
+
+================================================================================
+================================================================================
+END OF DOCUMENTATION
+================================================================================

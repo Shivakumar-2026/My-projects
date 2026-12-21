@@ -1,0 +1,8 @@
+../App/Src/Motor_task.c:29:13:Motor1_SetPWM	3
+../App/Src/Motor_task.c:54:13:Motor2_SetPWM	2
+../App/Src/Motor_task.c:66:13:Motor1_SetConfig	1
+../App/Src/Motor_task.c:73:13:Motor2_SetConfig	2
+../App/Src/Motor_task.c:86:13:Motor_RampTask	23
+../App/Src/Motor_task.c:166:13:Motor_ApplyInput	9
+../App/Src/Motor_task.c:221:16:Motor_IsRamping	3
+../App/Src/Motor_task.c:234:6:MotorControlTask	4

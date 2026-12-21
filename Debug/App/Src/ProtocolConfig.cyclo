@@ -1,0 +1,10 @@
+../App/Src/ProtocolConfig.c:80:17:proto_crc16	4
+../App/Src/ProtocolConfig.c:114:16:wifi_text_valid	6
+../App/Src/ProtocolConfig.c:138:13:wifi_load_defaults_and_eeprom	7
+../App/Src/ProtocolConfig.c:172:6:ProtocolConfig_InitWifiCredentials	1
+../App/Src/ProtocolConfig.c:177:16:wifi_write_verified	3
+../App/Src/ProtocolConfig.c:193:9:ProtocolConfig_SetWifiCredentials	10
+../App/Src/ProtocolConfig.c:251:17:blob_put	3
+../App/Src/ProtocolConfig.c:271:13:make_frame_record	1
+../App/Src/ProtocolConfig.c:285:10:ProtocolConfig_BuildBlob	24
+../App/Src/ProtocolConfig.c:468:6:ProtocolConfig_Send	4

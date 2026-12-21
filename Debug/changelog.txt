@@ -1,0 +1,49 @@
+=== FIRMWARE UPDATE SUMMARY ===
+Objective: Update config-mode display (down+right = NEXT+DOWN) to show feed rate 5-80 kg/hr instead of duty-cycle percentages.
+
+REVISION 2: feed rate now steps by 1 kg/hr (5, 6, 7 ... 80 = 76 steps) instead of by 5.
+
+FILES MODIFIED:
+
+1. App/Inc/EEPROM.h
+   - CONFIG_PELLET_KG_VALUES: {5U,6U,7U,...,80U} (76 entries, user-facing kg/hr)
+   - Kept CONFIG_PELLET_DUTY_VALUES unchanged: {50U,60U,70U,80U,95U} (5 entries, motor PWM duty - per user requirement "do not alter motor-duty logic")
+   - Set CONFIG_PELLET_COUNT = 76U
+
+2. App/Src/Display_task.c
+   - SCREEN_PELLET case shows "KG <value>/80" heading and "X KG" value (e.g., "30 KG")
+   - UP/DOWN now steps 1 kg/hr per press, clamped 5..80 kg/hr
+   - Save log prints pellet_kg_values
+
+3. Core/Src/main.c
+   - pellet_duty_table fixed at 5 entries (50/60/70/80/95 %)
+   - Proportional mapping of the 76-step kg/hr index onto the 5-entry duty table:
+       pel_idx = (pel_idx * 5U) / CONFIG_PELLET_COUNT   (0..4)
+     so 5 kg -> 50 % and 80 kg -> 95 %, interpolating in between.
+
+4. App/Src/UartCom_task.c
+   - MQTT raw-value mapping uses mqtt_pellet_kg (CONFIG_PELLET_KG_VALUES)
+   - ACK payload reports kg/hr-indexed values (indices 0..75)
+
+5. App/Src/Telemetry_task.c
+   - Comments updated: pellet_index 0-75 = 5..80 kg/hr
+
+6. App/Src/EEPROM.c
+   - v3->v4 migration: pellet_v3_to_v4 = {25U,45U,70U}
+     (old duty 50/75/95 % -> 30/50/75 kg/hr, now indices 25/45/70 in the 1-kg table)
+
+=== DISPLAY WAKE ISSUE NOTES ===
+The display sleep/wake logic in Display_task.c is unchanged from v2.2:
+
+Key functions:
+- Display_ShouldBeOn(): Returns 1U (awake) if config_mode!=0, e-stop latched, pause active, in schedule window, or wake_until_tick hasn't expired (DISP_WAKE_MS=60s)
+- Display_SetPanelSleep(1U): Turns panel off, sets panel_asleep=1U
+- Display_SetPanelSleep(0U): Turns panel on, clears panel_asleep
+- Display_NoteKeyActivity(): Sets wake_until_tick = now + 60s on any key press
+
+If the display is not waking from key presses, possible factors:
+(a) I2C/PCF8574 expander communication issue (hardware)
+(b) EEPROM config state after upgrade - verify console logs for "EEPROM: v3 presets migrated"
+(c) Daily window (start/stop hours) configured - panel stays awake within scheduled window regardless of inactivity timeout
+
+Firmware build: Aqua_feeder_v2.3.elf compiled successfully. The down+right config mode now displays 5-80 kg/hr in 1-kg steps while the underlying motor-duty table remains at the original 5-preset values (50/60/70/80/95 %).

@@ -1,0 +1,119 @@
+mermaid
+flowchart TD
+    %% ========== USER INTERFACE ==========
+    subgraph UI [User Interface]
+        K[Keypad] -->|Commands| MC[Main Controller]
+        D[Display] <--|Status| MC
+    end
+
+    %% ========== MAIN CONTROLLER (STM32F411) ==========
+    subgraph STM32 [STM32F411RETX]
+        direction TB
+        MC[Main Controller]:::core
+        
+        %% FreeRTOS Tasks
+        subgraph RTOS [FreeRTOS Tasks]
+            direction TB
+            MOTOR[Motor Task]:::task
+            TELEM[Telemetry Task]:::task
+            DISP[Display Task]:::task
+            KEYPAD[Keypad Task]:::task
+            UARTRX[UartRxTask]:::task
+        end
+        
+        MC -->|Creates| RTOS
+        
+        %% Task interactions
+        KEYPAD -->|User input| MOTOR
+        KEYPAD -->|User input| TELEM
+        DISP -->|Show status| MC
+        MOTOR -->|Motor controls| MOTOR_DRIVER[Motor Driver]
+        TELEM -->|Telemetry packets| UART6[USART6 → ESP32]
+    end
+    
+    %% ========== UART COMMUNICATION ==========
+    subgraph UART [UART Links]
+        direction TB
+        USART1[USART1 → RS485]:::uart
+        USART6[USART6 → ESP32]:::uart
+        USB[USB CDC Port]:::uart
+    end
+    
+    %% ========== ESP32 (WiFi/MQTT) ==========
+    subgraph ESP32 [ESP32 WiFi Module]
+        direction TB
+        ESP[ESP32]:::esp
+    end
+    
+    %% ========== CLOUD (AWS IoT) ==========
+    subgraph CLOUD [AWS IoT Cloud]
+        direction TB
+        MQTT[MQTT Broker]:::cloud
+        AWSTelemetry[AWS Topic: Telemetry]:::cloud
+        AWSCommand[AWS Topic: Commands]:::cloud
+    end
+    
+    %% ========== SENSORS ==========
+    subgraph SENS [Sensors]
+        direction TB
+        DIST[Distance Sensor]:::sensor
+        TEMP[Temperature Sensor]:::sensor
+        CURR[Current Sensor]:::sensor
+    end
+    
+    %% ========== POWER/MOTOR ==========
+    subgraph PWR [Motor Power]
+        direction TB
+        MOTOR_DRIVER[Motor Driver]:::power
+        FEED_MOTOR[Feed Motors]:::power
+    end
+    
+    %% ========== CONNECTIONS ==========
+    
+    %% STM32 ↔ ESP32 (UART)
+    USART6 <-->|Binary packets (uint8_t arrays)| ESP
+    %% Packet format: 04 2D <45 bytes payload> 0D 0A
+    
+    %% STM32 Sensors
+    MC -->|Read sensor data| DIST
+    MC -->|Read sensor data| TEMP
+    MC -->|Read sensor data| CURR
+    
+    %% STM32 Motor control
+    MOTOR -->|Motor commands| MOTOR_DRIVER
+    MOTOR_DRIVER -->|Drive motors| FEED_MOTOR
+    
+    %% ESP32 ↔ Cloud (MQTT)
+    ESP <-->|MQTT over WiFi| MQTT
+    MQTT <-->|Publish| AWSTelemetry
+    MQTT <-->|Subscribe| AWSCommand
+    
+    %% Cloud → STM32 (commands via ESP32)
+    AWSCommand -->|MQTT commands| ESP
+    ESP -->|UART frames| USART6
+    USART6 -->|Processed by| UARTRX
+    UARTRX -->|Command handlers| MC
+    
+    %% Telemetry STM32 → ESP32 → Cloud
+    TELEM -->|Build packet| UART6
+    UART6 -->|Transmits| ESP
+    ESP -->|Publish to| MQTT
+    MQTT -->|AWS IoT| AWSTelemetry
+    
+    %% Status frames from ESP32 to STM32
+    ESP -->|Status frame: 07 03 <wifi> <cloud> <rssi> 0D 0A| USART6
+    USART6 -->|Processed by| UARTRX
+    UARTRX -->|Telemetry_NoteEspStatus| MC
+    MC -->|Display on| DISP
+    
+    %% USB debugging
+    USB <-->|Debug/log data| MC
+    
+    %% Styles
+    classDef core fill:#e1f5fe,stroke:#01579b,stroke-width:2px
+    classDef task fill:#fff3e0,stroke:#ef6c00,stroke-width:1px
+    classDef uart fill:#e8f5e9,stroke:#2e7d32,stroke-width:1px
+    classDef esp fill:#ffe0e0,stroke:#c62828,stroke-width:2px
+    classDef cloud fill:#e3f2fd,stroke:#1565c0,stroke-width:2px
+    classDef sensor fill:#f1f8e9,stroke:#33691e,stroke-width:1px
+    classDef power fill:#fff8e1,stroke:#f57f17,stroke-width:2px

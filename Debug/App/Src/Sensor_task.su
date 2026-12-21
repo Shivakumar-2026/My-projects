@@ -1,0 +1,5 @@
+../App/Src/Sensor_task.c:37:17:Read_Current_ADC	32	static
+../App/Src/Sensor_task.c:60:17:Read_Temperature_ADC	32	static
+../App/Src/Sensor_task.c:82:17:Read_Distance_ADC	32	static
+../App/Src/Sensor_task.c:104:6:SensorTask	80	static
+../App/Src/Sensor_task.c:255:6:BuzzerTask	16	static

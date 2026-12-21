@@ -1,0 +1,14 @@
+../App/Src/Keypad_task.c:73:13:Keypad_PostCmd	4
+../App/Src/Keypad_task.c:105:20:Keypad_BusMutex	2
+../App/Src/Keypad_task.c:117:26:Keypad_Read	3
+../App/Src/Keypad_task.c:197:16:Keypad_LedPhase	3
+../App/Src/Keypad_task.c:211:13:Keypad_UpdateLeds	18
+../App/Src/Keypad_task.c:322:13:Keypad_CheckBus	11
+../App/Src/Keypad_task.c:448:16:Keypad_IsComboKey	3
+../App/Src/Keypad_task.c:466:16:Keypad_ChordForming	4
+../App/Src/Keypad_task.c:501:13:Keypad_CheckHolds	10
+../App/Src/Keypad_task.c:568:13:Keypad_PostEnterPress	4
+../App/Src/Keypad_task.c:627:13:Keypad_QueueOrPost	3
+../App/Src/Keypad_task.c:650:13:Keypad_DropPending	3
+../App/Src/Keypad_task.c:665:13:Keypad_FlushPending	3
+../App/Src/Keypad_task.c:691:6:KeypadTask	16
