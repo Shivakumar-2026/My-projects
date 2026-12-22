@@ -138,10 +138,6 @@ void Error_Handler(void);
 #define EEPROM_ENABLE_GPIO_Port GPIOB
 #define DISTANCE_SENS_EN_Pin GPIO_PIN_5
 #define DISTANCE_SENS_EN_GPIO_Port GPIOB
-#define WIFI_RESET_HS1_Pin GPIO_PIN_8
-#define WIFI_RESET_HS1_GPIO_Port GPIOB
-#define WIFI_RESET_HS2_Pin GPIO_PIN_9
-#define WIFI_RESET_HS2_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 
