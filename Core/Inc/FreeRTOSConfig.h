@@ -56,10 +56,7 @@
 #define CMSIS_device_header "stm32f4xx.h"
 #endif /* CMSIS_device_header */
 
-/* Everything is built hard-float (-mfpu=fpv4-sp-d16 -mfloat-abi=hard), so
- * this belongs at the FreeRTOS.h default of 1, not 0. CubeMX emits 0 by
- * default when the FPU checkbox is left alone, which misdescribes the build. */
-#define configENABLE_FPU                         1
+#define configENABLE_FPU                         0
 #define configENABLE_MPU                         0
 
 #define configUSE_PREEMPTION                     1
@@ -71,10 +68,7 @@
 #define configTICK_RATE_HZ                       ((TickType_t)1000)
 #define configMAX_PRIORITIES                     ( 56 )
 #define configMINIMAL_STACK_SIZE                 ((uint16_t)256)
-/* 15 KB was barely enough for ~13 KB of task stacks + TCBs + queues, which
- * left no room to grow the two tasks that format strings (Display/Keypad).
- * The part is a 128 KB device using ~31 KB, so 32 KB costs nothing. */
-#define configTOTAL_HEAP_SIZE                    ((size_t)32768)
+#define configTOTAL_HEAP_SIZE                    ((size_t)15360)
 #define configMAX_TASK_NAME_LEN                  ( 16 )
 #define configUSE_TRACE_FACILITY                 1
 #define configUSE_16_BIT_TICKS                   0

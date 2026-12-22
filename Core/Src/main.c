@@ -1,4 +1,3 @@
-
 /* USER CODE BEGIN Header */
 /**
   ******************************************************************************
@@ -375,6 +374,7 @@ int main(void)
   MX_ADC1_Init();
   MX_I2C3_Init();
   MX_TIM2_Init();
+  MX_TIM1_Init();
   MX_TIM3_Init();
   MX_USART1_UART_Init();
   MX_USART2_UART_Init();
@@ -383,7 +383,6 @@ int main(void)
   MX_TIM1_Init();
   MX_I2C1_Init();
   MX_SPI3_Init();
-
   /* USER CODE BEGIN 2 */
 
   /*
@@ -943,6 +942,29 @@ static void MX_RTC_Init(void)
 
   /* USER CODE END Check_RTC_BKUP */
 
+  /** Initialize RTC and set the Time and Date
+  */
+  sTime.Hours = 0x0;
+  sTime.Minutes = 0x0;
+  sTime.Seconds = 0x0;
+  sTime.DayLightSaving = RTC_DAYLIGHTSAVING_NONE;
+  sTime.StoreOperation = RTC_STOREOPERATION_RESET;
+  if (HAL_RTC_SetTime(&hrtc, &sTime, RTC_FORMAT_BCD) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sDate.WeekDay = RTC_WEEKDAY_MONDAY;
+  sDate.Month = RTC_MONTH_JANUARY;
+  sDate.Date = 0x1;
+  sDate.Year = 0x0;
+
+  if (HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BCD) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN RTC_Init 2 */
+
+  /* USER CODE END RTC_Init 2 */
 
 }
 
@@ -961,6 +983,7 @@ static void MX_SPI3_Init(void)
   /* USER CODE BEGIN SPI3_Init 1 */
 
   /* USER CODE END SPI3_Init 1 */
+  /* SPI3 parameter configuration*/
   hspi3.Instance = SPI3;
   hspi3.Init.Mode = SPI_MODE_MASTER;
   hspi3.Init.Direction = SPI_DIRECTION_2LINES;
@@ -1042,9 +1065,9 @@ static void MX_TIM1_Init(void)
 
   /* USER CODE END TIM1_Init 1 */
   htim1.Instance = TIM1;
-  htim1.Init.Prescaler = 7;
+  htim1.Init.Prescaler = 0;
   htim1.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim1.Init.Period = 899;
+  htim1.Init.Period = 65535;
   htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim1.Init.RepetitionCounter = 0;
   htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -1106,9 +1129,9 @@ static void MX_TIM2_Init(void)
 
   /* USER CODE END TIM2_Init 1 */
   htim2.Instance = TIM2;
-  htim2.Init.Prescaler = 7;
+  htim2.Init.Prescaler = 0;
   htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim2.Init.Period = 899;
+  htim2.Init.Period = 4294967295;
   htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
   if (HAL_TIM_PWM_Init(&htim2) != HAL_OK)
@@ -1155,9 +1178,9 @@ static void MX_TIM3_Init(void)
 
   /* USER CODE END TIM3_Init 1 */
   htim3.Instance = TIM3;
-  htim3.Init.Prescaler = 7;
+  htim3.Init.Prescaler = 0;
   htim3.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim3.Init.Period = 899;
+  htim3.Init.Period = 65535;
   htim3.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim3.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
   if (HAL_TIM_PWM_Init(&htim3) != HAL_OK)
@@ -1311,8 +1334,8 @@ static void MX_GPIO_Init(void)
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOB, NSLEEP2_OUTPUT2_Pin|NSLEEP1_OUTPUT4_Pin|DIR2_OUTPUT1_Pin|RS485_ENABLE_Pin
-                          |SENS_PWR_CTRL_Pin|EEPROM_ENABLE_Pin|DISTANCE_SENS_EN_Pin,
-                          GPIO_PIN_RESET);
+                          |SENS_PWR_CTRL_Pin|EEPROM_ENABLE_Pin|DISTANCE_SENS_EN_Pin|WIFI_RESET_HS1_Pin
+                          |WIFI_RESET_HS2_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pins : HW_ADD2_Pin GPS_RST_Pin HD_ADD0_Pin HD_ADD1_Pin
                            SPI_DC_Pin */
@@ -1337,9 +1360,11 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /*Configure GPIO pins : NSLEEP2_OUTPUT2_Pin NSLEEP1_OUTPUT4_Pin DIR2_OUTPUT1_Pin RS485_ENABLE_Pin
-                           SENS_PWR_CTRL_Pin EEPROM_ENABLE_Pin DISTANCE_SENS_EN_Pin */
+                           SENS_PWR_CTRL_Pin EEPROM_ENABLE_Pin DISTANCE_SENS_EN_Pin WIFI_RESET_HS1_Pin
+                           WIFI_RESET_HS2_Pin */
   GPIO_InitStruct.Pin = NSLEEP2_OUTPUT2_Pin|NSLEEP1_OUTPUT4_Pin|DIR2_OUTPUT1_Pin|RS485_ENABLE_Pin
-                          |SENS_PWR_CTRL_Pin|EEPROM_ENABLE_Pin|DISTANCE_SENS_EN_Pin;
+                          |SENS_PWR_CTRL_Pin|EEPROM_ENABLE_Pin|DISTANCE_SENS_EN_Pin|WIFI_RESET_HS1_Pin
+                          |WIFI_RESET_HS2_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;

@@ -1,0 +1,21 @@
+# VS Code & CMake Build Folders
+build/
+out/
+.cache/
+.vscode/launch.json
+.vscode/c_cpp_properties.json
+
+# STM32CubeIDE / GCC Artifacts
+Debug/
+Release/
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+*.list
+*.su
+*.cyclo
+.settings/
+# 

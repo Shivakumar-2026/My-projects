@@ -132,13 +132,16 @@ void Error_Handler(void);
 #define SPI_RST_GPIO_Port GPIOA
 #define SPI_DC_Pin GPIO_PIN_11
 #define SPI_DC_GPIO_Port GPIOC
-
 #define SENS_PWR_CTRL_Pin GPIO_PIN_3
 #define SENS_PWR_CTRL_GPIO_Port GPIOB
 #define EEPROM_ENABLE_Pin GPIO_PIN_4
 #define EEPROM_ENABLE_GPIO_Port GPIOB
 #define DISTANCE_SENS_EN_Pin GPIO_PIN_5
 #define DISTANCE_SENS_EN_GPIO_Port GPIOB
+#define WIFI_RESET_HS1_Pin GPIO_PIN_8
+#define WIFI_RESET_HS1_GPIO_Port GPIOB
+#define WIFI_RESET_HS2_Pin GPIO_PIN_9
+#define WIFI_RESET_HS2_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 
